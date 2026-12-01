@@ -128,6 +128,11 @@ void Download::startRequest()
     m_network_error = QNetworkReply::NoError;
     m_http_status = 0;
     QNetworkRequest request(m_url);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 9, 0)
+    request.setAttribute(
+        QNetworkRequest::RedirectPolicyAttribute,
+        QNetworkRequest::ManualRedirectPolicy);
+#endif
     m_status = m_sink->init(request);
     switch(m_status)
     {
@@ -212,7 +217,13 @@ void Download::downloadError(QNetworkReply::NetworkError error)
             }
         }
         // error happened during download.
-        qCritical() << "Failed " << m_url.toString() << " with reason " << error;
+        qCritical() << "Failed:" << m_url.toString()
+                    << "\nReply URL:" << m_reply->url()
+                    << "\nError:" << error
+                    << "\nError string:" << m_reply->errorString()
+                    << "\nHTTP status:" << m_reply->attribute(
+                        QNetworkRequest::HttpStatusCodeAttribute)
+                    << "\nLocation:" << m_reply->rawHeader("Location");
         m_status = Job_Failed;
     }
 }
@@ -285,7 +296,7 @@ bool Download::handleRedirect()
         qDebug() << "Location header:" << redirect;
     }
 
-    m_url = QUrl(redirect.toString());
+    m_url = m_reply->url().resolved(redirect);
     qDebug() << "Following redirect to " << m_url.toString();
     startRequest();
     return true;
